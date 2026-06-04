@@ -1,0 +1,104 @@
+/* ADD THIS AT THE END OF YOUR EXISTING styles.css */
+
+/* ==========================================
+   PARTICLES
+========================================== */
+
+#particles {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.particle {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: rgba(0, 234, 255, 0.75);
+
+  box-shadow:
+    0 0 6px rgba(0, 234, 255, 0.8),
+    0 0 12px rgba(0, 234, 255, 0.25);
+
+  animation: floatParticle linear infinite;
+  opacity: 0;
+}
+
+@keyframes floatParticle {
+  0% {
+    transform: translateY(0px) scale(0.6);
+    opacity: 0;
+  }
+
+  20% {
+    opacity: 0.7;
+  }
+
+  80% {
+    opacity: 0.4;
+  }
+
+  100% {
+    transform: translateY(-120px) scale(1);
+    opacity: 0;
+  }
+}
+
+/* ==========================================
+   WAVEFORM - FORCE ANIMATION
+========================================== */
+
+.wave-container.listening .bar,
+.waveform.listening span {
+  animation-play-state: running !important;
+  animation-duration: 1s !important;
+}
+
+.wave-container.thinking .bar,
+.waveform.thinking span {
+  animation-play-state: running !important;
+  animation-duration: 1.8s !important;
+  background: rgba(180, 220, 255, 0.75) !important;
+}
+
+.wave-container.speaking .bar,
+.waveform.speaking span {
+  animation-play-state: running !important;
+  animation-duration: 0.32s !important;
+  background: #ffffff !important;
+}
+
+/* Support waveform built with <span> instead of .bar */
+.waveform span {
+  display: inline-block;
+  width: 5px;
+  height: 18px;
+  margin: 0 4px;
+  border-radius: 999px;
+  background: var(--cyan);
+
+  box-shadow:
+    0 0 10px rgba(0, 234, 255, 0.8),
+    0 0 24px rgba(0, 234, 255, 0.22);
+
+  animation: wave 1s ease-in-out infinite;
+  animation-play-state: paused;
+}
+
+/* ==========================================
+   SINGLE CHAT BOX (YOU + AVATAR)
+========================================== */
+
+.chat-box,
+.conversation-panel {
+  position: relative;
+  z-index: 2;
+}
+
+/* Remove any old standby text if still present */
+.standby,
+#standby {
+  display: none !important;
+}

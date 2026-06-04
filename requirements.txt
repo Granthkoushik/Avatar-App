@@ -1,0 +1,8 @@
+speechrecognition
+pyttsx3
+pyaudio
+vosk
+sounddevice
+requests
+flask
+flask_cors
