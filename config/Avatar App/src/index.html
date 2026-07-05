@@ -347,6 +347,71 @@ body::after {
 /* Hide standby leftovers */
 .standby, #standby { display: none !important; }
 
+/* ── Input Panel ── */
+.input-panel {
+  display: flex;
+  width: 100%;
+  max-width: 480px;
+  background: rgba(10, 15, 30, 0.7);
+  border: 1px solid rgba(0, 229, 255, 0.15);
+  border-radius: 12px;
+  padding: 6px;
+  gap: 6px;
+  margin-bottom: 20px;
+  backdrop-filter: blur(14px);
+  position: relative;
+  z-index: 2;
+  box-sizing: border-box;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  transition: border-color 0.3s, box-shadow 0.3s;
+}
+
+.input-panel:focus-within {
+  border-color: rgba(0, 229, 255, 0.5);
+  box-shadow: 0 0 15px rgba(0, 229, 255, 0.25);
+}
+
+.input-panel input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  padding: 10px 14px;
+  color: var(--text);
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 1rem;
+  outline: none;
+}
+
+.input-panel input::placeholder {
+  color: #8ecfdb;
+  opacity: 0.5;
+}
+
+.input-panel button {
+  background: rgba(0, 229, 255, 0.1);
+  border: 1px solid rgba(0, 229, 255, 0.25);
+  color: var(--cyan);
+  font-family: 'Orbitron', monospace;
+  font-size: 0.7rem;
+  font-weight: bold;
+  letter-spacing: 0.1em;
+  padding: 0 18px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.input-panel button:hover {
+  background: rgba(0, 229, 255, 0.25);
+  border-color: rgba(0, 229, 255, 0.6);
+  color: #fff;
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.3);
+}
+
+.input-panel button:active {
+  transform: scale(0.95);
+}
+
 </style>
 </head>
 <body>
@@ -386,6 +451,12 @@ body::after {
 
   </div>
 
+  <!-- Text Input Panel -->
+  <div class="input-panel">
+    <input type="text" id="commandInput" placeholder="Type a command (e.g. open notepad, connect phone)..." autocomplete="off" />
+    <button id="sendBtn">SEND</button>
+  </div>
+
   <!-- Status -->
   <div class="status-row">
     <div class="status-dot"></div>
@@ -394,8 +465,8 @@ body::after {
 
   <!-- Voice Selector Capsule -->
   <div class="voice-selector" id="voiceSelector">
-    <button class="voice-btn active" id="voiceFemaleBtn">👩 Female</button>
-    <button class="voice-btn" id="voiceMaleBtn">🧑 Male</button>
+    <button class="voice-btn active" id="voiceAdamBtn">🇺🇸 Adam (Male)</button>
+    <button class="voice-btn" id="voiceLewisBtn">🇬🇧 Lewis (Male)</button>
   </div>
 
   <!-- Single button: mic icon + label -->
@@ -484,13 +555,75 @@ const responseText = document.getElementById('avatarReply')  || document.getElem
 let active = false;
 const API  = 'http://127.0.0.1:5000';
 
+let currentStatus = 'idle';
+let micContext = null;
+let micAnalyser = null;
+let micDataArray = null;
+let micSource = null;
+
+function initMicMonitor() {
+  if (micContext) return;
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    micContext = new AudioContextClass();
+    micAnalyser = micContext.createAnalyser();
+    micAnalyser.fftSize = 256;
+    const bufferLength = micAnalyser.frequencyBinCount;
+    micDataArray = new Uint8Array(bufferLength);
+
+    navigator.mediaDevices.getUserMedia({ audio: true })
+      .then(stream => {
+        micSource = micContext.createMediaStreamSource(stream);
+        micSource.connect(micAnalyser);
+        animateMicWave();
+      })
+      .catch(err => {
+        console.error("Microphone access denied or error:", err);
+      });
+  } catch (e) {
+    console.error("Web Audio API not supported:", e);
+  }
+}
+
+function animateMicWave() {
+  requestAnimationFrame(animateMicWave);
+  
+  const spans = document.querySelectorAll('.waveform span:not(.dot)');
+  if (!active || currentStatus !== 'listening') {
+    spans.forEach((span) => {
+      span.style.removeProperty('animation');
+      span.style.removeProperty('transform');
+    });
+    return;
+  }
+  
+  if (micAnalyser && micDataArray) {
+    micAnalyser.getByteFrequencyData(micDataArray);
+    
+    spans.forEach((span, idx) => {
+      const binIdx = Math.floor((idx / spans.length) * (micDataArray.length * 0.6)) + 2;
+      const binVal = micDataArray[binIdx] || 0;
+      const normVal = binVal / 255.0;
+      const baseScale = parseFloat(span.style.getPropertyValue('--scale') || '3');
+      const targetScale = 1 + normVal * baseScale * 2.0;
+      
+      const currentScale = parseFloat(span.dataset.currentScale || '1');
+      const nextScale = currentScale + (targetScale - currentScale) * 0.25;
+      span.dataset.currentScale = nextScale;
+      
+      span.style.setProperty('animation', 'none', 'important');
+      span.style.setProperty('transform', `scaleY(${nextScale})`, 'important');
+    });
+  }
+}
+
 /* -- Voice Selector logic -- */
 const micIcon = document.getElementById("micIcon");
 const voiceSelector = document.getElementById("voiceSelector");
-const voiceFemaleBtn = document.getElementById("voiceFemaleBtn");
-const voiceMaleBtn = document.getElementById("voiceMaleBtn");
+const voiceAdamBtn = document.getElementById("voiceAdamBtn");
+const voiceLewisBtn = document.getElementById("voiceLewisBtn");
 
-let activeVoice = "female";
+let activeVoice = "am_adam";
 
 if (micIcon) {
   micIcon.addEventListener("click", (e) => {
@@ -501,6 +634,9 @@ if (micIcon) {
 
 document.addEventListener("click", () => {
   if (voiceSelector) voiceSelector.classList.remove("show");
+if (micContext && micContext.state === 'suspended') {
+  micContext.resume();
+}
 });
 
 if (voiceSelector) {
@@ -509,22 +645,36 @@ if (voiceSelector) {
   });
 }
 
-async function setVoiceGender(gender) {
-  activeVoice = gender;
-  if (voiceFemaleBtn) voiceFemaleBtn.classList.toggle("active", gender === "female");
-  if (voiceMaleBtn) voiceMaleBtn.classList.toggle("active", gender === "male");
+async function syncVoiceSelection() {
   try {
-    await fetch(`${API}/set-voice/${gender}`);
+    const data = await apiGet("/get-voice");
+    const v = data.voice || "am_adam";
+    activeVoice = v;
+    if (voiceAdamBtn) voiceAdamBtn.classList.toggle("active", v === "am_adam");
+    if (voiceLewisBtn) voiceLewisBtn.classList.toggle("active", v === "bm_lewis");
+  } catch (e) {
+    console.log("Failed to sync voice settings:", e);
+  }
+}
+
+document.addEventListener("DOMContentLoaded", syncVoiceSelection);
+
+async function setVoiceGender(voice) {
+  activeVoice = voice;
+  if (voiceAdamBtn) voiceAdamBtn.classList.toggle("active", voice === "am_adam");
+  if (voiceLewisBtn) voiceLewisBtn.classList.toggle("active", voice === "bm_lewis");
+  try {
+    await fetch(`${API}/set-voice/${voice}`);
   } catch (error) {
     console.error("Failed to set voice:", error);
   }
 }
 
-if (voiceFemaleBtn) {
-  voiceFemaleBtn.addEventListener("click", () => setVoiceGender("female"));
+if (voiceAdamBtn) {
+  voiceAdamBtn.addEventListener("click", () => setVoiceGender("am_adam"));
 }
-if (voiceMaleBtn) {
-  voiceMaleBtn.addEventListener("click", () => setVoiceGender("male"));
+if (voiceLewisBtn) {
+  voiceLewisBtn.addEventListener("click", () => setVoiceGender("bm_lewis"));
 }
 
 /* -- Waveform helpers -- */
@@ -585,6 +735,9 @@ if (button) {
   button.addEventListener('click', async () => {
     if (clicking) return;
     clicking = true;
+
+    // Initialize microphone monitor on user gesture
+    initMicMonitor();
     
     // Disable clicks during transition
     button.style.pointerEvents = 'none';
@@ -631,6 +784,7 @@ async function updateStatus() {
   try {
     const data = await apiGet('/avatar-status');
     const current = data.status || 'idle';
+    currentStatus = current;
     switch (current) {
       case 'listening':
         if (statusText) statusText.textContent = 'Listening...';
@@ -684,6 +838,50 @@ setInterval(() => {
   updateCommand();
   updateResponse();
 }, 300);
+
+/* -- Send Command from Text Input -- */
+async function sendCommand() {
+  const input = document.getElementById('commandInput');
+  if (!input) return;
+  const cmd = input.value.trim();
+  if (!cmd) return;
+
+  input.value = '';
+  setCurrentCommand(cmd);
+
+  try {
+    if (!active) {
+      if (statusText) statusText.textContent = 'Starting...';
+      await apiGet('/start');
+      active = true;
+      setButtonState(true);
+      setWave('listening');
+    }
+    
+    setThinkingUI(true);
+    if (statusText) statusText.textContent = 'Thinking...';
+
+    await apiGet(`/send-command/${encodeURIComponent(cmd)}`);
+  } catch (err) {
+    console.error('Send command error:', err);
+    if (statusText) statusText.textContent = 'Backend Offline';
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const inputEl = document.getElementById('commandInput');
+  if (inputEl) {
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        sendCommand();
+      }
+    });
+  }
+  const sendBtn = document.getElementById('sendBtn');
+  if (sendBtn) {
+    sendBtn.addEventListener('click', sendCommand);
+  }
+});
 </script>
 </body>
 </html>

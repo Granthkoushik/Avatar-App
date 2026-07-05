@@ -5,12 +5,22 @@ a = Analysis(
     ['server.py'],
     pathex=['C:\\AVATAR_APP'],
     binaries=[],
-    datas=[('C:\\Users\\grant\\AppData\\Roaming\\Python\\Python311\\site-packages\\vosk', 'vosk')],
+    datas=[
+        ('C:\\Users\\grant\\AppData\\Roaming\\Python\\Python311\\site-packages\\vosk', 'vosk'),
+        ('C:\\Users\\grant\\AppData\\Roaming\\Python\\Python311\\site-packages\\language_tags', 'language_tags'),
+        ('C:\\Users\\grant\\AppData\\Roaming\\Python\\Python311\\site-packages\\misaki', 'misaki'),
+        ('C:\\Users\\grant\\AppData\\Roaming\\Python\\Python311\\site-packages\\espeakng_loader', 'espeakng_loader'),
+        ('C:\\Users\\grant\\AppData\\Roaming\\Python\\Python311\\site-packages\\kokoro', 'kokoro')
+    ],
     hiddenimports=['state', 'main', 'commands', 'voice', 'wake', 'ai', 'indexer', 'screen_brightness_control'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=[
+        'matplotlib', 'pandas', 'mediapipe', 'geopandas', 'shapely', 
+        'rasterio', 'pyproj', 'IPython', 'ipykernel', 'notebook', 
+        'jedi', 'tornado'
+    ],
     noarchive=False,
     optimize=0,
 )

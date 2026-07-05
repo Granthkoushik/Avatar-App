@@ -1,0 +1,90 @@
+# =============================
+# Python
+# =============================
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.pyc
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# =============================
+# PyInstaller / Build Artifacts
+# =============================
+*.spec.bak
+build/
+dist/
+build_staging/
+*.pkg
+*.pyz
+*.toc
+warn-*.txt
+xref-*.html
+base_library.zip
+
+# =============================
+# Compiled Executables
+# =============================
+*.exe
+*.msi
+*.dll
+*.so
+
+# =============================
+# Audio / Model Files
+# =============================
+*.wav
+*.mp3
+*.pth
+*.onnx
+*.bin
+*.safetensors
+model/
+
+# =============================
+# Data / Runtime Files
+# =============================
+data/index.json
+release/
+*.zip
+
+# =============================
+# Logs & Temp
+# =============================
+*.log
+*.txt
+backend_log.txt
+
+# =============================
+# Tauri / Rust Build
+# =============================
+config/Avatar App/src-tauri/target/
+
+# =============================
+# Node / NPM
+# =============================
+node_modules/
+config/Avatar App/node_modules/
+
+# =============================
+# VS Code
+# =============================
+.vscode/
+
+# =============================
+# Windows system files
+# =============================
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# =============================
+# Environment / Secrets
+# =============================
+.env
+*.env.*
+secrets.json

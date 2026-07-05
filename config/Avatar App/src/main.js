@@ -215,3 +215,47 @@ setInterval(() => {
   updateCommand();
   updateResponse();
 }, 300);
+
+/* -- Send Command from Text Input -- */
+async function sendCommand() {
+  const input = document.getElementById('commandInput');
+  if (!input) return;
+  const cmd = input.value.trim();
+  if (!cmd) return;
+
+  input.value = '';
+  setCurrentCommand(cmd);
+
+  try {
+    if (!active) {
+      if (statusText) statusText.textContent = 'Starting...';
+      await apiGet('/start');
+      active = true;
+      setButtonState(true);
+      setWave('listening');
+    }
+    
+    setThinkingUI(true);
+    if (statusText) statusText.textContent = 'Thinking...';
+
+    await apiGet(`/send-command/${encodeURIComponent(cmd)}`);
+  } catch (err) {
+    console.error('Send command error:', err);
+    if (statusText) statusText.textContent = 'Backend Offline';
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const inputEl = document.getElementById('commandInput');
+  if (inputEl) {
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        sendCommand();
+      }
+    });
+  }
+  const sendBtn = document.getElementById('sendBtn');
+  if (sendBtn) {
+    sendBtn.addEventListener('click', sendCommand);
+  }
+});

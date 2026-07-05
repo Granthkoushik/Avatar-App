@@ -14,3 +14,4 @@ npm.cmd install
 echo.
 echo Installation completed successfully!
 pause
+

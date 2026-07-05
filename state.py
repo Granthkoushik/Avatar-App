@@ -22,7 +22,7 @@ ui_status = "idle"
 # ======================================
 current_command = ""
 current_response = ""
-voice_gender = "male"  # "male" | "female"
+voice_gender = "am_adam"  # "am_adam" | "bm_lewis"
 
 # Interactive Multi-turn Dialog State
 awaiting_confirmation = None  # None | "shutdown" | "restart"

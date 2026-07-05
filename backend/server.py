@@ -3,6 +3,7 @@ from flask_cors import CORS
 
 import subprocess
 import os
+os.environ["HF_HUB_OFFLINE"] = "1"
 
 app = Flask(__name__)
 CORS(app)
@@ -20,7 +21,7 @@ avatar_state = {
 pending_web_commands = []
 
 # Voice gender state ("male" | "female")
-voice_gender = "female"
+voice_gender = "am_adam"
 
 
 # ======================================

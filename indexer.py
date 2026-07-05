@@ -53,10 +53,14 @@ else:
 FILE = os.path.join(BASE_DIR, "data", "index.json")
 
 def build_index():
-    index = {"apps": {}, "files": {}}
+    index = {"apps": {}, "files": {}, "folders": {}}
 
     # 1. Scan Apps
-    paths = ["C:\\Program Files", "C:\\Program Files (x86)"]
+    paths = [
+        "C:\\Program Files", 
+        "C:\\Program Files (x86)",
+        os.path.join(os.path.expanduser("~"), "AppData", "Local", "Programs")
+    ]
     ignore_app_dirs = {"microsoft", "windowsapps", "common files", "microsoft help", "msbuild", "reference assemblies"}
 
     for base in paths:
@@ -69,21 +73,58 @@ def build_index():
                 if f.endswith(".exe"):
                     index["apps"][f.replace(".exe","").lower()] = os.path.join(root, f)
 
-    # 2. Scan User Files
-    user = os.path.expanduser("~")
-    user_subdirs = ["Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos"]
-    targets = [os.path.join(user, sd) for sd in user_subdirs]
-    targets.append("C:\\AVATAR_APP")
+    # 2. Scan All Files on All Drives (excluding system directories)
+    import string
+    from ctypes import windll
 
-    ignore_file_dirs = {".git", ".github", ".vscode", "__pycache__", "node_modules", "build", "dist", ".gemini", "env", "venv"}
+    ignore_file_dirs = {
+        ".git", ".github", ".vscode", "__pycache__", "node_modules", 
+        "build", "dist", ".gemini", "env", "venv", "appdata", 
+        "local settings", "application data", "cookies", "history", 
+        "nethood", "printhood", "recent", "sendto", "start menu", 
+        "templates", "caches", "cache", "temp", "tmp"
+    }
+    
+    ignore_global_dirs = {
+        "windows", "program files", "program files (x86)", 
+        "programdata", "system volume information", "$recycle.bin", 
+        "$winreagent", "msocache", "config.msi", "recovery", 
+        "intel", "amd"
+    }
 
-    for base in targets:
+    drives = []
+    bitmask = windll.kernel32.GetLogicalDrives()
+    for letter in string.ascii_uppercase:
+        if bitmask & 1:
+            drives.append(f"{letter}:\\")
+        bitmask >>= 1
+
+    for base in drives:
         if not os.path.exists(base):
             continue
-        for root, dirs, files in os.walk(base):
-            dirs[:] = [d for d in dirs if d.lower() not in ignore_file_dirs and not d.startswith(".")]
-            for f in files:
-                index["files"][f.lower()] = os.path.join(root, f)
+        try:
+            for root, dirs, files in os.walk(base):
+                # Prune system/hidden folders in-place
+                dirs[:] = [
+                    d for d in dirs 
+                    if d.lower() not in ignore_global_dirs 
+                    and d.lower() not in ignore_file_dirs 
+                    and not d.startswith(".")
+                ]
+                
+                # Check if this directory looks like a project folder
+                is_project = False
+                for f in files:
+                    if f.lower() in ["package.json", "pyproject.toml", "cargo.toml", "requirements.txt", "gemfile", "go.mod"]:
+                        is_project = True
+                        break
+                if ".git" in dirs or ".vscode" in dirs or is_project:
+                    index["folders"][os.path.basename(root).lower()] = root
+                    
+                for f in files:
+                    index["files"][f.lower()] = os.path.join(root, f)
+        except Exception as e:
+            print(f"[INDEXER] Error walking {base}: {e}")
 
     # Ensure data directory exists
     os.makedirs(os.path.dirname(FILE), exist_ok=True)
@@ -97,4 +138,4 @@ def load_index():
             return json.load(f)
     except Exception as e:
         print(f"[INDEXER] Failed to load index, returning empty: {e}")
-        return {"apps": {}, "files": {}}
+        return {"apps": {}, "files": {}, "folders": {}}

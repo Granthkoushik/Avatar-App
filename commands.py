@@ -37,16 +37,23 @@ def search_in_index(query: str):
             if query == app_name or query in app_name:
                 return "app", app_path
 
-        # 2. Search for file
-        matches = []
-        for file_name, file_path in index.get("files", {}).items():
-            if query in file_name:
-                matches.append((file_name, file_path))
+        # 2. Search for project/folder
+        for folder_name, folder_path in index.get("folders", {}).items():
+            if query == folder_name or query in folder_name:
+                return "folder", folder_path
 
-        if matches:
-            # Sort by shortest name (closest match)
-            matches.sort(key=lambda x: len(x[0]))
-            return "file", matches[0][1]
+        # 3. Search for file (basename match, exact match, or no-ext match)
+        file_matches = []
+        for file_name, file_path in index.get("files", {}).items():
+            base = os.path.basename(file_path).lower()
+            name_no_ext, _ = os.path.splitext(base)
+            if query == file_name or query == base or query == name_no_ext:
+                file_matches.insert(0, (file_name, file_path))
+            elif query in file_name:
+                file_matches.append((file_name, file_path))
+
+        if file_matches:
+            return "file", file_matches[0][1]
     except Exception as e:
         print("Search Index Error:", e)
 
@@ -562,64 +569,157 @@ def process_command(command: str):
         return
 
     # =========================================
-    # 3. WEBSITES & POPULAR WEB SERVICES
+    # 3. WEBSITES, APPS, FILES & PROJECTS LAUNCHERS
     # =========================================
-    if "youtube" in command:
-        speak("Opening YouTube.")
-        webbrowser.open("https://youtube.com")
-        return
-
-    if "whatsapp" in command:
-        speak("Opening WhatsApp desktop app.")
+    
+    # Custom Command: Connect Phone
+    if any(phrase in command for phrase in ["connect my phone", "connect phone", "connect the phone"]):
+        speak("Connecting your phone.")
         try:
-            os.system("start whatsapp:")
+            exe_path = r"C:\AVATAR_APP\avatar_desktop.exe"
+            if not os.path.exists(exe_path):
+                import sys
+                if getattr(sys, 'frozen', False):
+                    base_dir = os.environ.get("AVATAR_DATA_DIR", os.path.dirname(sys.executable))
+                else:
+                    base_dir = r"C:\AVATAR_APP"
+                exe_path = os.path.join(base_dir, "avatar_desktop.exe")
+                
+            subprocess.Popen(exe_path)
+            
+            # Wait for the program to open and focus the password field
+            import pyautogui
+            time.sleep(3.0)
+            pyautogui.write("3103", interval=0.05)
+            time.sleep(0.2)
+            pyautogui.press("enter")
         except Exception as e:
-            print("Error launching native whatsapp protocol:", e)
-            _, app_path = search_in_index("whatsapp")
-            if app_path:
-                subprocess.Popen(app_path)
-            else:
-                webbrowser.open("https://web.whatsapp.com")
+            print("Connect Phone Error:", e)
+            speak("Failed to launch connection.")
         return
 
-    if "google" in command and not command.startswith("search"):
-        speak("Opening Google.")
-        webbrowser.open("https://google.com")
-        return
-
-    if "gmail" in command:
-        speak("Opening Gmail.")
-        webbrowser.open("https://mail.google.com")
-        return
-
-    if command in ["open chrome", "open browser", "open google chrome"]:
-        speak("Opening Chrome.")
-        webbrowser.open("https://google.com")
-        return
-
+    # Search Commands
     if command.startswith("search "):
         query = command.replace("search ", "", 1).strip()
         if query:
             speak(f"Searching for {query}.")
-            webbrowser.open(
-                "https://www.google.com/search?q=" + query.replace(" ", "+")
-            )
+            webbrowser.open("https://www.google.com/search?q=" + query.replace(" ", "+"))
         return
 
     if command.startswith("google "):
         query = command.replace("google ", "", 1).strip()
         if query:
             speak(f"Searching Google for {query}.")
-            webbrowser.open(
-                "https://www.google.com/search?q=" + query.replace(" ", "+")
-            )
+            webbrowser.open("https://www.google.com/search?q=" + query.replace(" ", "+"))
         return
 
-    # Generic Website Opener Fallback
-    if command.startswith("open ") and "." in command:
-        url = command.replace("open ", "", 1).strip()
-        url = url.replace(" ", "")
-        if url:
+    # Generic Open / Launch Handler
+    if command.startswith("open ") or command.startswith("launch ") or any(site in command for site in ["youtube", "whatsapp", "gmail", "wikipedia", "github", "reddit", "facebook", "twitter", "chatgpt"]):
+        # Extract the target query
+        target = command.replace("open ", "", 1).replace("launch ", "", 1).strip()
+        if not target and command in ["youtube", "whatsapp", "gmail", "wikipedia", "github", "reddit", "facebook", "twitter", "chatgpt"]:
+            target = command
+
+        # 1. Project command check
+        is_project_cmd = False
+        project_name = ""
+        if command.endswith(" project"):
+            is_project_cmd = True
+            project_name = target[:-8].strip()
+        elif command.startswith("open project ") or command.startswith("launch project "):
+            is_project_cmd = True
+            project_name = target.replace("project ", "", 1).strip()
+        elif "project in vs code" in command or "project in vscode" in command or "project in vs-code" in command:
+            is_project_cmd = True
+            project_name = target.split(" project")[0].strip()
+
+        if is_project_cmd:
+            speak(f"Opening project {project_name} in vs code.")
+            folder_path = None
+            if "avatar" in project_name.lower():
+                folder_path = r"C:\AVATAR_APP"
+            else:
+                index = load_index()
+                for f_name, f_path in index.get("folders", {}).items():
+                    if project_name.lower() == f_name or project_name.lower() in f_name:
+                        folder_path = f_path
+                        break
+            if folder_path:
+                try:
+                    subprocess.Popen(f'code "{folder_path}"', shell=True)
+                except Exception as e:
+                    print("Error opening project in VS Code:", e)
+                    speak("Failed to open project in vs code.")
+            else:
+                speak(f"I could not find the project folder for {project_name}.")
+            return
+
+        # 2. File command check (explicit request with "file " or "document ")
+        is_file_cmd = False
+        file_query = target
+        if target.startswith("file "):
+            is_file_cmd = True
+            file_query = target.replace("file ", "", 1).strip()
+        elif target.startswith("document "):
+            is_file_cmd = True
+            file_query = target.replace("document ", "", 1).strip()
+
+        if is_file_cmd:
+            index = load_index()
+            file_path = None
+            # Search by exact name, basename, or no-ext match
+            for f_name, f_path in index.get("files", {}).items():
+                base = os.path.basename(f_path).lower()
+                name_no_ext, _ = os.path.splitext(base)
+                if file_query.lower() == f_name or file_query.lower() == base or file_query.lower() == name_no_ext:
+                    file_path = f_path
+                    break
+            if not file_path:
+                # Try partial match
+                for f_name, f_path in index.get("files", {}).items():
+                    if file_query.lower() in f_name:
+                        file_path = f_path
+                        break
+            if file_path:
+                speak(f"Opening file {os.path.basename(file_path)}.")
+                os.startfile(file_path)
+            else:
+                # Desktop fallback
+                found = False
+                desktop = os.path.join(os.path.expanduser("~"), "Desktop")
+                for root, dirs, files in os.walk(desktop):
+                    for f in files:
+                        name_no_ext, _ = os.path.splitext(f.lower())
+                        if file_query.lower() in f.lower() or file_query.lower() == name_no_ext:
+                            speak(f"Opening file {f} from desktop.")
+                            os.startfile(os.path.join(root, f))
+                            found = True
+                            break
+                    if found: break
+                if not found:
+                    speak(f"I could not find the file {file_query}.")
+            return
+
+        # 3. Website command check (contains a dot and no spaces, or is a popular service name)
+        is_website = False
+        url = target.replace(" ", "")
+        if "." in url and not url.endswith(".") and not os.path.exists(target):
+            is_website = True
+        elif url.lower() in ["google", "youtube", "gmail", "wikipedia", "github", "reddit", "facebook", "twitter", "chatgpt", "whatsapp"]:
+            is_website = True
+            if url.lower() == "whatsapp":
+                speak("Opening WhatsApp.")
+                try:
+                    os.system("start whatsapp:")
+                except Exception:
+                    webbrowser.open("https://web.whatsapp.com")
+                return
+            elif url.lower() == "gmail":
+                url = "mail.google.com"
+            else:
+                url = f"www.{url.lower()}.com"
+
+        if is_website:
             if not url.startswith("http://") and not url.startswith("https://"):
                 full_url = "https://" + url
             else:
@@ -628,55 +728,54 @@ def process_command(command: str):
             webbrowser.open(full_url)
             return
 
-    # =========================================
-    # 4. APP LAUNCHERS
-    # =========================================
-    if command in ["open notepad", "launch notepad"]:
-        speak("Opening Notepad.")
-        subprocess.Popen("notepad.exe")
-        return
-
-    if command in ["open calculator", "open calc"]:
-        speak("Opening Calculator.")
-        subprocess.Popen("calc.exe")
-        return
-
-    # Generic app launcher by index
-    if command.startswith("open app ") or command.startswith("launch app "):
-        appname = command.replace("open app ", "", 1).replace("launch app ", "", 1).strip()
-        _, app_path = search_in_index(appname)
+        # 4. App / File / Folder general search fallback
+        # Try to find in Apps
+        index = load_index()
+        app_path = None
+        for app_name, path in index.get("apps", {}).items():
+            if target.lower() == app_name or target.lower() in app_name:
+                app_path = path
+                break
         if app_path:
-            speak(f"Opening {appname}.")
+            speak(f"Opening {target}.")
             subprocess.Popen(app_path)
-        else:
-            speak(f"I could not find the application {appname} on your system.")
-        return
+            return
 
-    # =========================================
-    # 5. FILE SEARCH & EDITING (READ, WRITE, OPEN)
-    # =========================================
-    # Example: "open file thesis.pdf"
-    if command.startswith("open file ") or command.startswith("open document "):
-        filename = command.replace("open file ", "", 1).replace("open document ", "", 1).strip()
-        _, file_path = search_in_index(filename)
+        # Try to find in Files
+        file_path = None
+        for f_name, path in index.get("files", {}).items():
+            base = os.path.basename(path).lower()
+            name_no_ext, _ = os.path.splitext(base)
+            if target.lower() == f_name or target.lower() == base or target.lower() == name_no_ext:
+                file_path = path
+                break
         if file_path:
             speak(f"Opening file {os.path.basename(file_path)}.")
             os.startfile(file_path)
-        else:
-            found = False
-            # Check desktop
-            desktop = os.path.join(os.path.expanduser("~"), "Desktop")
-            for root, dirs, files in os.walk(desktop):
-                for f in files:
-                    if filename in f.lower():
-                        speak(f"Opening file {f} from desktop.")
-                        os.startfile(os.path.join(root, f))
-                        found = True
-                        break
-                if found:
-                    break
-            if not found:
-                speak(f"I could not find the file {filename}.")
+            return
+
+        # Try to find in Folders
+        folder_path = None
+        for f_name, path in index.get("folders", {}).items():
+            if target.lower() == f_name or target.lower() in f_name:
+                folder_path = path
+                break
+        if folder_path:
+            speak(f"Opening folder {os.path.basename(folder_path)}.")
+            os.startfile(folder_path)
+            return
+
+        # Standard defaults for common OS commands
+        if target.lower() in ["notepad", "note pad"]:
+            speak("Opening Notepad.")
+            subprocess.Popen("notepad.exe")
+            return
+        elif target.lower() in ["calculator", "calc"]:
+            speak("Opening Calculator.")
+            subprocess.Popen("calc.exe")
+            return
+
+        speak(f"I could not find application, website, or file named {target} on your system.")
         return
 
     # Example: "search file resume"

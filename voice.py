@@ -31,6 +31,11 @@ def get_recognizer():
             with sr.Microphone() as source:
                 print("Calibrating microphone for ambient noise (1.0s)...")
                 _recognizer.adjust_for_ambient_noise(source, duration=1.0)
+            # Cap threshold to keep it sensitive even in noisy rooms
+            if _recognizer.energy_threshold > 600:
+                _recognizer.energy_threshold = 600
+            elif _recognizer.energy_threshold < 150:
+                _recognizer.energy_threshold = 150
             _ambient_adjusted = True
             print(f"[VOICE] Microphone calibrated. Baseline threshold: {_recognizer.energy_threshold}")
         except Exception as e:
@@ -59,27 +64,27 @@ def listen():
                 phrase_time_limit=10  # max 10s per phrase
             )
 
-        # Try Google first (needs internet) with strict 2.0s timeout to prevent hanging
+        # 1. Try Google STT first (high accuracy, requires internet)
         try:
             import socket
             old_timeout = socket.getdefaulttimeout()
             try:
-                socket.setdefaulttimeout(2.0)
+                socket.setdefaulttimeout(3.0)
                 command = r.recognize_google(audio).lower()
             finally:
                 socket.setdefaulttimeout(old_timeout)
                 
             if command.strip():
                 state.current_command = command
-                print("You:", command)
+                print("You (Google):", command)
                 return command
-            else:
-                raise Exception("Empty transcription from Google")
-
-        except Exception as e:
-            # Google failed, timed out, or returned UnknownValueError/RequestError.
-            # Try offline Vosk which is fast and highly accurate.
-            print(f"⚠️ Google STT fallback ({type(e).__name__}), running offline Vosk...")
+        except sr.UnknownValueError:
+            # Silence or unintelligible speech - don't fallback to Vosk, just return empty
+            print("🎙️ Google STT: Unintelligible or silence")
+            return ""
+        except (sr.RequestError, Exception) as e:
+            # Network issue or request error -> fall back to offline Vosk!
+            print(f"⚠️ Google STT failed ({type(e).__name__}), falling back to offline Vosk...")
             try:
                 import json
                 from wake import get_vosk_model
@@ -98,7 +103,6 @@ def listen():
                         return command
             except Exception as vosk_err:
                 print("⚠️ Vosk offline recognition failed:", vosk_err)
-            return ""
 
     except sr.WaitTimeoutError:
         # No speech detected within timeout — normal, just loop back

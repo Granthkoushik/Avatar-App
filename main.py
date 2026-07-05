@@ -1,6 +1,7 @@
 import threading
 import time
 import os
+os.environ["HF_HUB_OFFLINE"] = "1"
 import requests
 
 import state
@@ -60,74 +61,78 @@ def set_response(value):
 _sp_voice = None
 _last_voice_gender = None
 
-def speak_text_sapi(text, gender="female"):
-    global _sp_voice, _last_voice_gender
-    try:
-        import pythoncom
-        pythoncom.CoInitialize()
-    except Exception:
-        pass
+_kokoro_pipeline = None
 
+def speak_text_sapi(text, gender="am_adam"):
+    global _kokoro_pipeline
+    
+    # Map old default placeholders to Adam
+    if gender in ["male", "female", "male_sapi", "female_sapi"]:
+        gender = "am_adam"
+        
+    print(f"[SPEAK] Kokoro speaking: {text} (Voice: {gender})")
+    
     try:
-        import win32com.client
-        if _sp_voice is None:
-            _sp_voice = win32com.client.Dispatch("SAPI.SpVoice")
-            _last_voice_gender = None
-
-        if _last_voice_gender != gender:
-            selected_token = None
+        import sounddevice as sd
+        from kokoro import KPipeline
+        import re
+        
+        if _kokoro_pipeline is None:
+            print("[KOKORO] Initializing pipeline...")
+            os.environ["HF_HUB_OFFLINE"] = "1"
+            _kokoro_pipeline = KPipeline(lang_code='a')
+            print("[KOKORO] Pipeline ready.")
             
-            # 1. Search in standard SAPI5 voices first
-            try:
-                cat = win32com.client.Dispatch("SAPI.SpObjectTokenCategory")
-                cat.SetId(r"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Speech\Voices")
-                for token in cat.EnumerateTokens():
-                    try:
-                        attr = token.GetAttribute("Gender") or ""
-                        if attr.lower() == gender.lower():
-                            selected_token = token
-                            break
-                    except:
-                        pass
-            except:
-                pass
-
-            # 2. Search in Speech_OneCore voices fallback (unlocks George and Ravi!)
-            if selected_token is None:
-                try:
-                    cat = win32com.client.Dispatch("SAPI.SpObjectTokenCategory")
-                    cat.SetId(r"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Speech_OneCore\Voices")
-                    for token in cat.EnumerateTokens():
-                        try:
-                            attr = token.GetAttribute("Gender") or ""
-                            if attr.lower() == gender.lower():
-                                selected_token = token
-                                break
-                        except:
-                            pass
-                except:
-                    pass
-
-            if selected_token is not None:
-                _sp_voice.Voice = selected_token
-                print(f"[SPEAK] Selected Voice: {selected_token.GetDescription()} ({gender})")
-            _last_voice_gender = gender
-
-        _sp_voice.Speak(text, 0)
+        # Clean text for smoother speaking
+        # 1. Remove code blocks entirely (reading code aloud is slow/unnatural)
+        clean_text = re.sub(r'```[\s\S]*?```', ' [Code block] ', text)
+        # 2. Remove inline code backticks
+        clean_text = re.sub(r'`([^`]+)`', r'\1', clean_text)
+        # 3. Remove bold/italic asterisks
+        clean_text = re.sub(r'\*+', '', clean_text)
+        # 4. Remove markdown links, keeping only text
+        clean_text = re.sub(r'\[([^\]]+)\]\([^\)]+\)', r'\1', clean_text)
+        
+        # Split into sentences to stream output immediately and avoid model truncation limit
+        sentences = re.split(r'(?<=[.!?])\s+', clean_text)
+        sentences = [s.strip() for s in sentences if s.strip()]
+        
+        if not sentences:
+            return
+            
+        for sentence in sentences:
+            print(f"[KOKORO] Speaking: {sentence}")
+            generator = _kokoro_pipeline(sentence, voice=gender, speed=1.0)
+            for gs, ps, audio in generator:
+                if audio is not None and len(audio) > 0:
+                    sd.play(audio, 24000)
+                    sd.wait()
+                
     except Exception as e:
-        print("SAPI Speak Error:", e)
-        # Fallback to standard os.system PowerShell call if COM fails
+        print("[KOKORO ERROR] Kokoro failed, falling back to SAPI:", e)
         try:
-            gender_val = 2 if gender == "female" else 1
-            safe = text.replace("'", "").replace('"', "").replace("\n", " ")
-            os.system(
-                f'powershell -Command "Add-Type -AssemblyName System.Speech; '
-                f'$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; '
-                f'$s.SelectVoiceByHints({gender_val}); '
-                f'$s.Speak(\'{safe}\')"'
-            )
+            import win32com.client
+            import pythoncom
+            pythoncom.CoInitialize()
+            sp_voice = win32com.client.Dispatch("SAPI.SpVoice")
+            
+            # Enforce male voice on SAPI fallback
+            try:
+                voices = sp_voice.GetVoices()
+                male_voice_index = 0
+                for i in range(voices.Count):
+                    desc = voices.Item(i).GetDescription().lower()
+                    if "david" in desc or "male" in desc or "zira" not in desc:
+                        male_voice_index = i
+                        break
+                sp_voice.Voice = voices.Item(male_voice_index)
+            except Exception as voice_err:
+                print("SAPI Voice selection failed:", voice_err)
+                
+            sp_voice.Speak(text, 0)
         except Exception as fallback_err:
-            print("Speech Fallback Error:", fallback_err)
+            print("[FALLBACK ERROR] SAPI speak failed:", fallback_err)
+
 
 
 # =========================================

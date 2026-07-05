@@ -9,13 +9,16 @@ def get_ai_response(prompt):
                 "prompt": prompt,
                 "stream": False
             },
-            timeout=45.0
+            timeout=20.0
         )
-
+        res.raise_for_status()
         text = res.json().get("response", "")
-
-        # 🔥 CLEAN OUTPUT
+        
+        if not text.strip():
+            raise ValueError("Empty response from local model")
+            
         return text.strip()
 
-    except:
+    except Exception as e:
+        print("[AI ERROR] Falling back to offline message:", e)
         return "I'm offline but still here."

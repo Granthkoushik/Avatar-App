@@ -4,6 +4,7 @@ import threading
 
 import sys
 import os
+os.environ["HF_HUB_OFFLINE"] = "1"
 
 # Static imports for PyInstaller to package dependencies of dynamically loaded disk scripts
 import requests
@@ -14,6 +15,9 @@ import sounddevice
 import pyautogui
 import pythoncom
 import win32com.client
+import kokoro
+import soundfile
+import torchaudio
 
 if getattr(sys, 'frozen', False):
     BASE_DIR = os.path.dirname(sys.executable)
@@ -47,7 +51,7 @@ avatar_started = False
 pending_web_commands = []
 
 # Voice gender state ("male" | "female")
-voice_gender = "male"
+voice_gender = "am_adam"
 
 
 # ======================================
